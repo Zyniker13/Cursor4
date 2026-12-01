@@ -1,0 +1,6 @@
+date,description,amount,account
+2026-01-02,Grocery store,12.50,GROC
+2026-01-03,Bottle return,-12.50,GROC
+2026-01-15,Paycheck,-2500.00,SAL
+2026-02-01,Rent,800.00,Rent
+2026-02-02,"Cafe, downtown",4.25,GROC

@@ -1,0 +1,62 @@
+{
+  "from": "2026-01-01",
+  "to": "2026-12-31",
+  "accounts": [
+    {"name": "Checking", "type": "asset"},
+    {"name": "Opening Equity", "type": "equity"},
+    {"name": "Consulting", "type": "income"},
+    {"name": "Interest", "type": "income"},
+    {"name": "Salary", "type": "income"},
+    {"name": "Groceries", "type": "expense"},
+    {"name": "Rent", "type": "expense"}
+  ],
+  "transactions": [
+    {
+      "date": "2025-12-31",
+      "description": "Prior year consulting",
+      "postings": [["Checking", 5000], ["Consulting", -5000]]
+    },
+    {
+      "date": "2026-01-01",
+      "description": "Open",
+      "postings": [["Checking", 100000], ["Opening Equity", -100000]]
+    },
+    {
+      "date": "2026-01-01",
+      "description": "Opening interest",
+      "postings": [["Checking", 325], ["Interest", -325]]
+    },
+    {
+      "date": "2026-01-15",
+      "description": "Paycheck",
+      "postings": [["Checking", 250000], ["Salary", -250000]]
+    },
+    {
+      "date": "2026-01-20",
+      "description": "Groceries",
+      "postings": [["Groceries", 4530], ["Checking", -4530]]
+    },
+    {
+      "date": "2026-02-01",
+      "description": "Rent",
+      "postings": [["Rent", 120000], ["Checking", -120000]]
+    },
+    {
+      "date": "2026-12-31",
+      "description": "Year-end groceries",
+      "postings": [["Groceries", 999], ["Checking", -999]]
+    },
+    {
+      "date": "2027-01-05",
+      "description": "Next year paycheck",
+      "postings": [["Checking", 250000], ["Salary", -250000]]
+    }
+  ],
+  "expected": {
+    "income": [["Interest", 325], ["Salary", 250000]],
+    "expenses": [["Groceries", 5529], ["Rent", 120000]],
+    "total_income": 250325,
+    "total_expenses": 125529,
+    "net_income": 124796
+  }
+}
