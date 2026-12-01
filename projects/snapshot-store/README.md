@@ -1,6 +1,6 @@
 # snapshot-store
 
-Content-addressed encrypted directory snapshots. Files are split with FastCDC, each plaintext chunk is named by its SHA-256, and the bytes on disk are AES-256-GCM. A second backup of the same bytes does not store a second copy of the ciphertext.
+Content-addressed encrypted directory snapshots. Files are split with FastCDC, each plaintext chunk is named by its SHA-256, and the bytes on disk are AES-256-GCM. A second backup of the same bytes does not store a second copy of the ciphertext. Names that share an inode in one backup are stored once and restored as hard links.
 
 Python 3.11+. The only runtime dependency is `cryptography` (AES-GCM and scrypt). FastCDC and the snapshot format are implemented here; this project does not wrap restic, borg, or duplicacy.
 
@@ -36,6 +36,8 @@ Chunk bounds are fixed at `init` (defaults `16 KiB / 64 KiB / 256 KiB`):
 ```text
 <snapshot-id> <unix-time> <file-count> <root-label>
 ```
+
+`file-count` counts regular files and hard link names. Directories and symlinks are not included.
 
 `verify` prints `ok <snapshot-id>` or exits 1. `restore` recreates the tree under `DEST`.
 
@@ -146,6 +148,15 @@ Manifests are JSON, then encrypted with the envelope above. The snapshot id is t
       "mtime": 1733012000000000000,
       "target": "cat.jpg",
       "chunks": []
+    },
+    {
+      "path": "album/cat-link.jpg",
+      "type": "hardlink",
+      "mode": 33188,
+      "size": 12011,
+      "mtime": 1733012000000000000,
+      "target": "album/cat.jpg",
+      "chunks": []
     }
   ]
 }
@@ -158,7 +169,11 @@ Manifests are JSON, then encrypted with the envelope above. The snapshot id is t
 * `chunks` is ordered. Concatenating those plaintext chunks is the file. An empty file has an empty list and no chunk object.
 * Paths are relative, use `/`, and never contain `..`.
 
-`restore` writes regular files byte for byte, recreates directories and symlinks, and applies `mode & 0o777` on regular files and directories. Symlink permissions are left to the operating system. File and directory mtimes are restored. Symlink targets are stored and recreated as given; they are not followed while reading or writing the snapshot. Sockets, block devices, character devices, and FIFOs are skipped. A warning is stored in the manifest and printed to stderr. Backup still exits 0.
+`restore` writes regular files byte for byte, recreates directories, symlinks, and hard links, and applies `mode & 0o777` on regular files and directories. Symlink permissions are left to the operating system. File and directory mtimes are restored. Symlink targets are stored and recreated as given; they are not followed while reading or writing the snapshot. Hard links are recreated with `link` to the file entry named by `target`, so those paths are one inode again. Sockets, block devices, character devices, and FIFOs are skipped. A warning is stored in the manifest and printed to stderr. Backup still exits 0.
+
+### Hard links
+
+Within one backup, regular files that share `(st_dev, st_ino)` are one object. The first name visited (sorted directory order, depth-first) is a `file` and owns the chunk list. Each later name is a `hardlink` with an empty `chunks` list and `target` set to that file path. `mode`, `size`, and `mtime` on the hard link entry repeat the file entry, so permission bits round-trip through the shared inode. A name whose other links sit outside the source tree stays a normal file. Two files with identical bytes but different inodes still share chunk objects and remain separate files after restore.
 
 ## FastCDC
 
@@ -190,7 +205,6 @@ These are not implemented:
 
 * Extended attributes (xattrs)
 * Sparse files (holes are read and stored as ordinary zero bytes)
-* Hard links (each path is stored on its own; identical contents share chunk objects, but restore creates separate files)
 * Windows ACLs
 * Live database or application-consistent snapshots (no filesystem freeze, VSS, or table lock)
 

@@ -170,6 +170,16 @@ def _require_int(value: object, what: str) -> int:
     return value
 
 
+def _check_rel_path(rel: object, what: str) -> str:
+    """Require a relative manifest path with no empty, current, or parent parts."""
+    if not isinstance(rel, str) or rel == "" or "\x00" in rel or rel.startswith(("/", "\\")):
+        raise IntegrityError(f"invalid {what}")
+    parts = PurePosixPath(rel).parts
+    if not parts or any(part in ("", ".", "..") for part in parts):
+        raise IntegrityError(f"invalid {what}")
+    return rel
+
+
 def _validate_manifest(obj: object, snapshot_id: str) -> dict:
     if not isinstance(obj, dict):
         raise IntegrityError("snapshot manifest is not an object")
@@ -200,7 +210,7 @@ def _validate_manifest(obj: object, snapshot_id: str) -> dict:
             raise IntegrityError(f"duplicate path in snapshot: {path}")
         seen.add(path)
         kind = entry.get("type")
-        if kind not in ("file", "dir", "symlink"):
+        if kind not in ("file", "dir", "symlink", "hardlink"):
             raise IntegrityError(f"unsupported entry type for {path}")
         _require_int(entry.get("mode"), f"{path} mode")
         size = _require_int(entry.get("size"), f"{path} size")
@@ -220,8 +230,25 @@ def _validate_manifest(obj: object, snapshot_id: str) -> dict:
         elif kind == "dir":
             if chunks or size != 0:
                 raise IntegrityError(f"{path} directory must be empty")
+        elif kind == "hardlink":
+            _check_rel_path(entry.get("target"), f"hardlink target for {path}")
+            if chunks:
+                raise IntegrityError(f"{path} hardlink must not reference chunks")
         elif size == 0 and chunks:
             raise IntegrityError(f"{path} empty file must not reference chunks")
+    by_path = {entry["path"]: entry for entry in files}
+    for entry in files:
+        if entry["type"] != "hardlink":
+            continue
+        target_entry = by_path.get(entry["target"])
+        if target_entry is None or target_entry["type"] != "file":
+            raise IntegrityError(
+                f"{entry['path']} hardlink target is not a file in this snapshot"
+            )
+        if entry["size"] != target_entry["size"]:
+            raise IntegrityError(
+                f"{entry['path']} hardlink size does not match {entry['target']}"
+            )
     return obj
 
 
@@ -398,14 +425,15 @@ class Repository:
         label = str(src) if label is None else label
         warnings: list[str] = []
         entries: list[dict] = []
+        seen_inodes: dict[tuple[int, int], dict] = {}
         if stat.S_ISDIR(root_stat.st_mode) and not stat.S_ISLNK(root_stat.st_mode):
             src_res = src.resolve()
             root_res = self.root.resolve()
             if root_res == src_res or root_res.is_relative_to(src_res):
                 raise SnapshotError("repository must not live inside the source tree")
-            self._walk(src, src, warnings, entries)
+            self._walk(src, src, warnings, entries, seen_inodes)
         else:
-            self._record(src, src.name, root_stat, warnings, entries)
+            self._record(src, src.name, root_stat, warnings, entries, seen_inodes)
             if not entries and not warnings:
                 raise SnapshotError(f"unsupported source: {src}")
         entries.sort(key=lambda entry: entry["path"])
@@ -509,6 +537,7 @@ class Repository:
         dirs = [entry for entry in snap["files"] if entry["type"] == "dir"]
         files = [entry for entry in snap["files"] if entry["type"] == "file"]
         links = [entry for entry in snap["files"] if entry["type"] == "symlink"]
+        hardlinks = [entry for entry in snap["files"] if entry["type"] == "hardlink"]
 
         for entry in dirs:
             path = safe_join(dest_root, entry["path"])
@@ -543,6 +572,8 @@ class Repository:
             path = safe_join(dest_root, entry["path"])
             os.chmod(path, entry["mode"] & 0o777)
             os.utime(path, ns=(entry["mtime"], entry["mtime"]))
+        for entry in hardlinks:
+            self._restore_hardlink(dest_root, entry)
         for entry in links:
             path = safe_join(dest_root, entry["path"])
             try:
@@ -587,7 +618,34 @@ class Repository:
                 f"{entry['path']} size is {entry['size']} but restored {total} bytes"
             )
 
-    def _walk(self, root: Path, directory: Path, warnings: list[str], entries: list[dict]) -> None:
+    def _restore_hardlink(self, dest_root: Path, entry: dict) -> None:
+        path = safe_join(dest_root, entry["path"])
+        target = safe_join(dest_root, entry["target"])
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _ensure_within(dest_root, path.parent)
+        if target.is_symlink() or not target.is_file():
+            raise SnapshotError(f"hardlink target is missing: {entry['target']}")
+        if path.is_symlink() or path.exists():
+            if path.is_dir() and not path.is_symlink():
+                raise SnapshotError(f"refusing to replace directory {entry['path']}")
+            path.unlink()
+        try:
+            os.link(target, path, follow_symlinks=False)
+        except OSError as exc:
+            raise SnapshotError(
+                f"cannot hardlink {entry['path']} to {entry['target']}: {exc.strerror}"
+            ) from exc
+        os.chmod(path, entry["mode"] & 0o777)
+        os.utime(path, ns=(entry["mtime"], entry["mtime"]))
+
+    def _walk(
+        self,
+        root: Path,
+        directory: Path,
+        warnings: list[str],
+        entries: list[dict],
+        seen_inodes: dict[tuple[int, int], dict],
+    ) -> None:
         try:
             children = list(os.scandir(directory))
         except OSError as exc:
@@ -603,9 +661,9 @@ class Repository:
             except OSError as exc:
                 warnings.append(f"unreadable path: {rel}: {exc.strerror}")
                 continue
-            kind = self._record(path, rel, info, warnings, entries)
+            kind = self._record(path, rel, info, warnings, entries, seen_inodes)
             if kind == "dir":
-                self._walk(root, path, warnings, entries)
+                self._walk(root, path, warnings, entries, seen_inodes)
 
     def _record(
         self,
@@ -614,6 +672,7 @@ class Repository:
         info: os.stat_result,
         warnings: list[str],
         entries: list[dict],
+        seen_inodes: dict[tuple[int, int], dict],
     ) -> str:
         mode = info.st_mode
         if stat.S_ISLNK(mode):
@@ -642,19 +701,36 @@ class Repository:
             )
             return "dir"
         if stat.S_ISREG(mode):
+            inode_key = (info.st_dev, info.st_ino)
+            # A second name for an inode already chunked in this backup is a hardlink.
+            if info.st_nlink > 1 and inode_key in seen_inodes:
+                canonical = seen_inodes[inode_key]
+                entries.append(
+                    {
+                        "path": rel,
+                        "type": "hardlink",
+                        "mode": canonical["mode"],
+                        "size": canonical["size"],
+                        "mtime": canonical["mtime"],
+                        "target": canonical["path"],
+                        "chunks": [],
+                    }
+                )
+                return "hardlink"
             chunks, size, warning = self._chunk_regular(path, rel, info.st_size)
             if warning:
                 warnings.append(warning)
-            entries.append(
-                {
-                    "path": rel,
-                    "type": "file",
-                    "mode": mode,
-                    "size": size,
-                    "mtime": info.st_mtime_ns,
-                    "chunks": chunks,
-                }
-            )
+            entry = {
+                "path": rel,
+                "type": "file",
+                "mode": mode,
+                "size": size,
+                "mtime": info.st_mtime_ns,
+                "chunks": chunks,
+            }
+            entries.append(entry)
+            if info.st_nlink > 1:
+                seen_inodes[inode_key] = entry
             return "file"
         if stat.S_ISSOCK(mode):
             warnings.append(f"skipped socket: {rel}")

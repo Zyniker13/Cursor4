@@ -120,7 +120,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
 def cmd_snapshots(args: argparse.Namespace) -> int:
     repo = _open_repo(args)
     for snap in repo.list_snapshots():
-        file_count = sum(1 for entry in snap["files"] if entry["type"] == "file")
+        file_count = sum(
+            1 for entry in snap["files"] if entry["type"] in ("file", "hardlink")
+        )
         print(f"{snap['id']} {snap['time']} {file_count} {snap['root']}")
     return 0
 

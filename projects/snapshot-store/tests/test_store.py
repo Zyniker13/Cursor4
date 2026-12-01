@@ -303,6 +303,69 @@ def test_passphrase_backup_restore_fresh_process(tmp_path: Path):
     assert "error:" in rejected.stderr
 
 
+def test_hardlink_restores_same_inode_and_one_chunk_sequence(tmp_path: Path):
+    repo = tmp_path / "repo"
+    key = tmp_path / "key.bin"
+    src = tmp_path / "src"
+    src.mkdir()
+    payload = b"HARDLINK-MARKER-9c1e" + os.urandom(8000)
+    original = src / "original.bin"
+    original.write_bytes(payload)
+    os.chmod(original, 0o640)
+    link = src / "nested" / "link.bin"
+    link.parent.mkdir()
+    os.link(original, link)
+    assert os.path.samefile(original, link)
+
+    check(
+        run(
+            "init",
+            repo,
+            "--key-file",
+            key,
+            "--min-size",
+            "64",
+            "--avg-size",
+            "256",
+            "--max-size",
+            "1024",
+        )
+    )
+    backed = check(run("backup", repo, src, "--key-file", key))
+    snapshot_id = backed.stdout.strip()
+    manifest = Repository.open(repo, key=key.read_bytes()).load_snapshot(snapshot_id)
+    files = [entry for entry in manifest["files"] if entry["type"] == "file"]
+    hardlinks = [entry for entry in manifest["files"] if entry["type"] == "hardlink"]
+    assert len(files) == 1
+    assert len(hardlinks) == 1
+    assert {files[0]["path"], hardlinks[0]["path"]} == {"original.bin", "nested/link.bin"}
+    assert hardlinks[0]["chunks"] == []
+    assert hardlinks[0]["target"] == files[0]["path"]
+    assert files[0]["size"] == len(payload)
+    assert hardlinks[0]["size"] == len(payload)
+    sequence = files[0]["chunks"]
+    assert sequence
+    assert [entry["chunks"] for entry in manifest["files"] if entry["chunks"]] == [sequence]
+    assert {path.name for path in chunk_files(repo)} == set(sequence)
+    snapshot_blob = (repo / "snapshots" / snapshot_id).read_bytes()
+    assert b"HARDLINK-MARKER-9c1e" not in snapshot_blob
+    for blob in chunk_files(repo):
+        assert b"HARDLINK-MARKER-9c1e" not in blob.read_bytes()
+
+    check(run("verify", repo, snapshot_id, "--key-file", key))
+    dest = tmp_path / "dest"
+    check(run("restore", repo, snapshot_id, dest, "--key-file", key))
+    restored_original = dest / "original.bin"
+    restored_link = dest / "nested" / "link.bin"
+    assert restored_original.read_bytes() == payload
+    assert restored_link.read_bytes() == payload
+    assert os.path.samefile(restored_original, restored_link)
+    assert restored_original.stat().st_ino == restored_link.stat().st_ino
+    assert restored_original.stat().st_nlink == 2
+    assert stat.S_IMODE(restored_original.stat().st_mode) & 0o777 == 0o640
+    assert stat.S_IMODE(restored_link.stat().st_mode) & 0o777 == 0o640
+
+
 def test_safe_join_rejects_escape(tmp_path: Path):
     dest = tmp_path / "dest"
     dest.mkdir()
