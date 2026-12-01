@@ -21,8 +21,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="lockfile_sbom",
         description=(
-            "Read an npm package-lock.json (v2 or v3), Cargo.lock, go.sum, "
-            "or pinned requirements.txt and write a CycloneDX 1.6 JSON SBOM."
+            "Read an npm package-lock.json (v2 or v3), pnpm-lock.yaml (v6 or v9), "
+            "Cargo.lock, go.sum, poetry.lock, or pinned requirements.txt and "
+            "write a CycloneDX 1.6 JSON SBOM."
         ),
     )
     parser.add_argument("lockfile", nargs="?", help="Path to the lockfile")
@@ -33,7 +34,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--format",
-        choices=("npm", "cargo", "go.sum", "requirements"),
+        choices=("npm", "pnpm", "cargo", "go.sum", "poetry", "requirements"),
         help="Lockfile format. Default: detect from the filename, then the contents.",
     )
     parser.add_argument("--version", action="version", version=f"lockfile-sbom {__version__}")

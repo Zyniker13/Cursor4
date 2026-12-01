@@ -20,9 +20,10 @@ def generate(
     """Parse ``path`` and build a CycloneDX 1.6 document.
 
     ``lockfile_format`` overrides filename and content detection. Accepted
-    values are ``npm``, ``cargo``, ``go.sum``, and ``requirements``.
-    Warnings are non-fatal notes (unpinned requirements, hashes that could
-    not be mapped, dependencies the lockfile names but does not install).
+    values are ``npm``, ``pnpm``, ``cargo``, ``go.sum``, ``poetry``, and
+    ``requirements``. Warnings are non-fatal notes (unpinned requirements,
+    hashes that could not be mapped, dependencies the lockfile names but does
+    not install).
     """
 
     lock_path = Path(path)

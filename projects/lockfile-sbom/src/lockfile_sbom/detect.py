@@ -3,8 +3,9 @@
 Filename wins over content. ``requirements.txt`` (and the usual
 ``requirements-*.txt`` / ``*-requirements.txt`` names) is never guessed from
 an unrelated filename, because a ``name==version`` line is easy to trip over
-by accident. npm, Cargo, and go.sum can also be recognized from their contents
-when the filename is nonstandard.
+by accident. npm, pnpm, Poetry, Cargo, and go.sum can also be recognized from
+their contents when the filename is nonstandard. Poetry is sniffed before
+Cargo because both files contain ``[[package]]`` tables.
 """
 
 from __future__ import annotations
@@ -19,6 +20,11 @@ _REQUIREMENTS_NAME = re.compile(
 )
 _CARGO_PACKAGE = re.compile(r"(?m)^\[\[package\]\]\s*$")
 _CARGO_NAME = re.compile(r"""(?m)^name\s*=\s*["']""")
+_POETRY_MARKER = re.compile(r"(?m)^(?:lock-version|content-hash)\s*=")
+_PNPM_VERSION = re.compile(
+    r"""(?m)^lockfileVersion:\s*['"]?(?P<major>6|9)(?:\.\d+)?['"]?\s*(?:#.*)?$"""
+)
+_PNPM_SECTION = re.compile(r"(?m)^(packages|importers|snapshots):")
 _GO_SUM_LINE = re.compile(
     r"^\S+ \S+ [Hh][0-9]+:[A-Za-z0-9+/=_-]+\s*$"
 )
@@ -26,9 +32,6 @@ _GO_SUM_LINE = re.compile(
 # Ecosystems the contract explicitly defers. The CLI exits non-zero on these
 # names instead of producing an empty or guessed document.
 _DEFERRED = {
-    "pnpm-lock.yaml": "pnpm-lock.yaml is deferred and is not parsed",
-    "pnpm-lock.yml": "pnpm-lock.yaml is deferred and is not parsed",
-    "poetry.lock": "poetry.lock is deferred and is not parsed",
     "uv.lock": "uv.lock is deferred and is not parsed",
     "pom.xml": "Maven POM files are deferred and are not parsed",
     "build.gradle": "Gradle build files are deferred and are not parsed",
@@ -37,6 +40,10 @@ _DEFERRED = {
 
 _FORMAT_ALIASES = {
     "npm": "npm",
+    "pnpm": "pnpm",
+    "pnpm-lock.yaml": "pnpm",
+    "poetry": "poetry",
+    "poetry.lock": "poetry",
     "cargo": "cargo",
     "gosum": "gosum",
     "go.sum": "gosum",
@@ -50,7 +57,7 @@ def normalize_format(name: str) -> str:
 
     key = _FORMAT_ALIASES.get(name.strip().lower())
     if key is None:
-        supported = "npm, cargo, go.sum, requirements"
+        supported = "npm, pnpm, cargo, go.sum, poetry, requirements"
         raise UnsupportedLockfile(f"unknown format {name!r}; expected {supported}")
     return key
 
@@ -60,7 +67,7 @@ def is_requirements_filename(filename: str) -> bool:
 
 
 def detect(filename: str, text: str) -> str:
-    """Return ``npm``, ``cargo``, ``gosum``, or ``requirements``."""
+    """Return ``npm``, ``pnpm``, ``cargo``, ``gosum``, ``poetry``, or ``requirements``."""
 
     lowered = filename.lower()
     if lowered in {"package-lock.json", "npm-shrinkwrap.json"}:
@@ -71,6 +78,10 @@ def detect(filename: str, text: str) -> str:
         return "gosum"
     if is_requirements_filename(filename):
         return "requirements"
+    if lowered in {"pnpm-lock.yaml", "pnpm-lock.yml"}:
+        return "pnpm"
+    if lowered == "poetry.lock":
+        return "poetry"
     deferred = _DEFERRED.get(lowered)
     if deferred is not None:
         raise UnsupportedLockfile(f"{filename}: {deferred}")
@@ -80,7 +91,8 @@ def detect(filename: str, text: str) -> str:
         return sniffed
     raise UnsupportedLockfile(
         f"{filename}: not a supported lockfile "
-        "(expected package-lock.json, Cargo.lock, go.sum, or requirements.txt)"
+        "(expected package-lock.json, pnpm-lock.yaml, Cargo.lock, go.sum, "
+        "poetry.lock, or requirements.txt)"
     )
 
 
@@ -88,8 +100,12 @@ def _sniff(text: str) -> str | None:
     stripped = text.lstrip("\ufeff \t\r\n")
     if stripped.startswith("{") and _looks_like_npm(text):
         return "npm"
+    if _CARGO_PACKAGE.search(text) and _CARGO_NAME.search(text) and _POETRY_MARKER.search(text):
+        return "poetry"
     if _CARGO_PACKAGE.search(text) and _CARGO_NAME.search(text):
         return "cargo"
+    if _PNPM_VERSION.search(text) and _PNPM_SECTION.search(text):
+        return "pnpm"
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     if lines and all(_GO_SUM_LINE.match(line) for line in lines):
         return "gosum"

@@ -1,7 +1,8 @@
 """Generate CycloneDX 1.6 SBOMs from lockfiles.
 
-Supported inputs are npm ``package-lock.json`` v2 and v3, ``Cargo.lock``,
-``go.sum``, and ``requirements.txt`` lines pinned with ``==``.
+Supported inputs are npm ``package-lock.json`` v2 and v3, ``pnpm-lock.yaml``
+lockfileVersion 6 and 9, ``Cargo.lock``, ``go.sum``, ``poetry.lock``, and
+``requirements.txt`` lines pinned with ``==``.
 """
 
 from lockfile_sbom._version import __version__

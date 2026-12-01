@@ -57,11 +57,7 @@ def test_unknown_file_and_deferred_ecosystems_exit_nonzero(tmp_path: Path) -> No
     guessed = run_cli(str(pins), "-o", str(tmp_path / "pins.json"))
     assert guessed.returncode == 1
 
-    deferred = run_cli(str(FIXTURES / "pnpm-lock.yaml"), "-o", str(tmp_path / "pnpm.json"))
-    assert deferred.returncode == 1
-    assert "deferred" in deferred.stderr
-
-    for name in ("poetry.lock", "uv.lock", "pom.xml", "build.gradle", "build.gradle.kts"):
+    for name in ("uv.lock", "pom.xml", "build.gradle", "build.gradle.kts"):
         path = tmp_path / name
         path.write_text("deferred\n", encoding="utf-8")
         result = run_cli(str(path), "-o", str(tmp_path / "ignored.json"))
@@ -168,7 +164,7 @@ def test_uppercase_serial_is_rejected(fixtures: Path) -> None:
 
 
 def test_deferred_names_raise_before_parsing(tmp_path: Path) -> None:
-    poetry = tmp_path / "poetry.lock"
-    poetry.write_text("[metadata]\n", encoding="utf-8")
+    uv_lock = tmp_path / "uv.lock"
+    uv_lock.write_text("version = 1\n", encoding="utf-8")
     with pytest.raises(UnsupportedLockfile, match="deferred"):
-        generate(poetry)
+        generate(uv_lock)
