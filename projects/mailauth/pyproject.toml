@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mailauth"
+version = "1.0.0"
+description = "Offline SPF, DKIM, and DMARC verifier and explainer"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "mailauth contributors" }]
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+mailauth = "mailauth.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["mailauth*"]
+exclude = ["tests*"]
+
+[tool.setuptools.package-data]
+mailauth = ["public_suffixes.dat"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+norecursedirs = [".venv", "*.egg-info", "build", "dist"]

@@ -1,0 +1,8 @@
+{
+  "example.com": [
+    "v=spf1 ip4:203.0.113.5 -all"
+  ],
+  "_dmarc.example.com": [
+    "v=DMARC1; p=reject; aspf=r; adkim=r; pct=100"
+  ]
+}

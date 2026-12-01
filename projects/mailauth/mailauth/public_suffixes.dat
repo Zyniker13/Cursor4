@@ -1,0 +1,12 @@
+// Snapshot of public suffix rules for DMARC organizational domains.
+// This is not the full Public Suffix List. Exact rules below, plus the
+// default "*" rule, are the only rules this verifier loads. An unlisted
+// suffix therefore stays a single label.
+// https://publicsuffix.org/list/
+
+com
+org
+net
+co.uk
+com.au
+*
