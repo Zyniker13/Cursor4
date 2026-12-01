@@ -1,0 +1,21 @@
+openapi: "3.0.3"
+info:
+  title: Demo
+  version: "1.0.0"
+paths:
+  /pets:
+    get:
+      parameters:
+        - name: limit
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: X-Request-Id
+          in: header
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: ok
