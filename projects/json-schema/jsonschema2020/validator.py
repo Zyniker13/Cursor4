@@ -1,8 +1,18 @@
 """Draft 2020-12 validation.
 
-Unknown keywords are ignored. ``unevaluatedProperties``, ``unevaluatedItems``,
-``dependentSchemas``, ``$dynamicRef``, ``$dynamicAnchor``, and the ``content*``
-keywords are not enforced. ``$schema`` is accepted and is not fetched.
+Unknown keywords are ignored. ``unevaluatedItems``, ``$dynamicRef``,
+``$dynamicAnchor``, and the ``content*`` keywords are not enforced.
+``$schema`` is accepted and is not fetched.
+
+``dependentSchemas`` applies each subschema to the whole instance when that
+property is present. ``unevaluatedProperties`` uses annotations: property
+names evaluated by ``properties``, ``patternProperties``,
+``additionalProperties``, and ``unevaluatedProperties`` in this schema, plus
+the same annotations published by in-place applicators (``$ref``, ``allOf``,
+``anyOf``, ``oneOf``, ``if`` / ``then`` / ``else``, ``dependentSchemas``).
+A failing subschema publishes nothing. Annotations stay inside one schema
+evaluation, so sibling branches and ``not`` do not share them, and a ``$ref``
+target does not see keywords beside the reference.
 
 ``$ref`` siblings apply. A reference that returns to the same schema object at
 the same instance location is reported as a cyclic ``$ref`` error. Evaluation
@@ -49,6 +59,8 @@ SUPPORTED_KEYWORDS: tuple[str, ...] = (
     "maxProperties",
     "propertyNames",
     "dependentRequired",
+    "dependentSchemas",
+    "unevaluatedProperties",
     "prefixItems",
     "items",
     "contains",
@@ -76,11 +88,9 @@ SUPPORTED_KEYWORDS: tuple[str, ...] = (
 )
 
 NOT_ENFORCED_KEYWORDS: tuple[str, ...] = (
-    "unevaluatedProperties",
     "unevaluatedItems",
     "$dynamicRef",
     "$dynamicAnchor",
-    "dependentSchemas",
     "contentMediaType",
     "contentEncoding",
     "contentSchema",
@@ -139,7 +149,7 @@ def validate(
             if not isinstance(key, str):
                 raise TypeError("registry keys must be URI strings")
     catalog = _Catalog(schema, registry, formats=formats)
-    errors = catalog.evaluate(schema, instance)
+    errors, _evaluated = catalog.evaluate(schema, instance)
     return Result(ok=not errors, errors=errors)
 
 
@@ -392,53 +402,75 @@ class _Catalog:
         schema_path_hint: str = "",
         stack: set[tuple[int, str]] | None = None,
         depth: int = 0,
-    ) -> list[Error]:
+    ) -> tuple[list[Error], set[str]]:
+        """Validate one schema object.
+
+        The second value is the set of instance property names this schema
+        evaluated. It is empty when validation fails: a failing schema
+        publishes no annotations. Names belong to this instance location
+        only; child objects keep their own sets.
+        """
         if stack is None:
             stack = set()
         if depth > MAX_EVAL_DEPTH:
-            return [
-                Error(
-                    "evaluation",
-                    instance_pointer,
-                    schema_path_hint,
-                    f"evaluation depth limit ({MAX_EVAL_DEPTH}) exceeded",
-                )
-            ]
+            return (
+                [
+                    Error(
+                        "evaluation",
+                        instance_pointer,
+                        schema_path_hint,
+                        f"evaluation depth limit ({MAX_EVAL_DEPTH}) exceeded",
+                    )
+                ],
+                set(),
+            )
         if schema is True:
-            return []
+            return [], set()
         if schema is False:
-            return [
-                Error(
-                    "false",
-                    instance_pointer,
-                    schema_path_hint,
-                    "boolean schema false rejects every instance",
-                )
-            ]
+            return (
+                [
+                    Error(
+                        "false",
+                        instance_pointer,
+                        schema_path_hint,
+                        "boolean schema false rejects every instance",
+                    )
+                ],
+                set(),
+            )
         if not isinstance(schema, dict):
-            return [
-                Error(
-                    "schema",
-                    instance_pointer,
-                    schema_path_hint,
-                    "schema must be a boolean or an object",
-                )
-            ]
+            return (
+                [
+                    Error(
+                        "schema",
+                        instance_pointer,
+                        schema_path_hint,
+                        "schema must be a boolean or an object",
+                    )
+                ],
+                set(),
+            )
         key = (id(schema), instance_pointer)
         if key in stack:
-            return [
-                Error(
-                    "$ref",
-                    instance_pointer,
-                    self.pointer_of.get(id(schema), schema_path_hint),
-                    "cyclic $ref: this schema is already being evaluated at the same instance location",
-                )
-            ]
+            return (
+                [
+                    Error(
+                        "$ref",
+                        instance_pointer,
+                        self.pointer_of.get(id(schema), schema_path_hint),
+                        "cyclic $ref: this schema is already being evaluated at the same instance location",
+                    )
+                ],
+                set(),
+            )
         stack.add(key)
         try:
-            return self._apply(schema, instance, instance_pointer, stack, depth)
+            errors, evaluated = self._apply(schema, instance, instance_pointer, stack, depth)
         finally:
             stack.discard(key)
+        if errors:
+            return errors, set()
+        return errors, evaluated
 
     def _apply(
         self,
@@ -447,8 +479,11 @@ class _Catalog:
         instance_pointer: str,
         stack: set[tuple[int, str]],
         depth: int,
-    ) -> list[Error]:
+    ) -> tuple[list[Error], set[str]]:
         errors: list[Error] = []
+        # Property names evaluated at this instance location. Applicators
+        # below merge names published by subschemas that succeed.
+        evaluated: set[str] = set()
         schema_pointer = self.pointer_of.get(id(schema), "")
         base = self.base_of.get(id(schema), ROOT_BASE)
 
@@ -456,7 +491,19 @@ class _Catalog:
             return pointer_join(schema_pointer, *tokens)
 
         def descend(subschema: Any, value: Any, inst_path: str, hint: str) -> list[Error]:
-            return self.evaluate(subschema, value, inst_path, hint, stack, depth + 1)
+            sub_errors, _child_names = self.evaluate(
+                subschema, value, inst_path, hint, stack, depth + 1
+            )
+            return sub_errors
+
+        def absorb(subschema: Any, hint: str) -> list[Error]:
+            """Apply an in-place applicator and keep annotations if it succeeds."""
+            sub_errors, sub_evaluated = self.evaluate(
+                subschema, instance, instance_pointer, hint, stack, depth + 1
+            )
+            if not sub_errors:
+                evaluated.update(sub_evaluated)
+            return sub_errors
 
         if "$ref" in schema:
             ref = schema["$ref"]
@@ -477,7 +524,7 @@ class _Catalog:
                     )
                 else:
                     target, target_path = resolved
-                    errors.extend(descend(target, instance, instance_pointer, target_path))
+                    errors.extend(absorb(target, target_path))
 
         if "type" in schema:
             expected = schema["type"]
@@ -745,6 +792,7 @@ class _Catalog:
                 for name, value in instance.items():
                     if isinstance(name, str) and compiled.search(name):
                         matched_patterns.add(name)
+                        evaluated.add(name)
                         errors.extend(
                             descend(
                                 subschema,
@@ -755,6 +803,8 @@ class _Catalog:
                         )
             for name, subschema in properties.items():
                 if name in instance:
+                    if isinstance(name, str):
+                        evaluated.add(name)
                     errors.extend(
                         descend(
                             subschema,
@@ -763,13 +813,14 @@ class _Catalog:
                             at("properties", str(name)),
                         )
                     )
-            if "additionalProperties" in schema:
+            if "additionalProperties" in schema and _is_schema(schema["additionalProperties"]):
                 additional = schema["additionalProperties"]
                 for name, value in instance.items():
                     if not isinstance(name, str):
                         continue
                     if name in properties or name in matched_patterns:
                         continue
+                    evaluated.add(name)
                     if additional is False:
                         errors.append(
                             Error(
@@ -864,7 +915,7 @@ class _Catalog:
         if "allOf" in schema and isinstance(schema["allOf"], list):
             collected: list[Error] = []
             for index, subschema in enumerate(schema["allOf"]):
-                collected.extend(descend(subschema, instance, instance_pointer, at("allOf", str(index))))
+                collected.extend(absorb(subschema, at("allOf", str(index))))
             if collected:
                 errors.append(
                     Error("allOf", instance_pointer, at("allOf"), "not all subschemas matched")
@@ -874,12 +925,15 @@ class _Catalog:
         if "anyOf" in schema and isinstance(schema["anyOf"], list):
             collected = []
             matched = False
+            # Every branch is evaluated. Annotations come from every branch
+            # that succeeds, not only the first, so two matches can cover
+            # different property names.
             for index, subschema in enumerate(schema["anyOf"]):
-                sub_errors = descend(subschema, instance, instance_pointer, at("anyOf", str(index)))
+                sub_errors = absorb(subschema, at("anyOf", str(index)))
                 if not sub_errors:
                     matched = True
-                    break
-                collected.extend(sub_errors)
+                else:
+                    collected.extend(sub_errors)
             if not matched:
                 errors.append(
                     Error("anyOf", instance_pointer, at("anyOf"), "no subschema matched")
@@ -889,10 +943,19 @@ class _Catalog:
         if "oneOf" in schema and isinstance(schema["oneOf"], list):
             matched = 0
             collected = []
+            matched_names: set[str] = set()
             for index, subschema in enumerate(schema["oneOf"]):
-                sub_errors = descend(subschema, instance, instance_pointer, at("oneOf", str(index)))
+                sub_errors, sub_evaluated = self.evaluate(
+                    subschema,
+                    instance,
+                    instance_pointer,
+                    at("oneOf", str(index)),
+                    stack,
+                    depth + 1,
+                )
                 if not sub_errors:
                     matched += 1
+                    matched_names = sub_evaluated
                 else:
                     collected.extend(sub_errors)
             if matched != 1:
@@ -906,8 +969,12 @@ class _Catalog:
                 )
                 if matched == 0:
                     errors.extend(collected)
+            else:
+                evaluated.update(matched_names)
 
         if "not" in schema:
+            # ``not`` inverts the result and does not publish annotations.
+            # The subschema still collects annotations for its own keywords.
             sub_errors = descend(schema["not"], instance, instance_pointer, at("not"))
             if not sub_errors:
                 errors.append(
@@ -920,11 +987,43 @@ class _Catalog:
                 )
 
         if "if" in schema:
-            if_errors = descend(schema["if"], instance, instance_pointer, at("if"))
+            if_errors = absorb(schema["if"], at("if"))
             if not if_errors:
                 if "then" in schema:
-                    errors.extend(descend(schema["then"], instance, instance_pointer, at("then")))
+                    errors.extend(absorb(schema["then"], at("then")))
             elif "else" in schema:
-                errors.extend(descend(schema["else"], instance, instance_pointer, at("else")))
+                errors.extend(absorb(schema["else"], at("else")))
 
-        return errors
+        if isinstance(instance, dict):
+            dependent_schemas = schema.get("dependentSchemas")
+            if isinstance(dependent_schemas, dict):
+                for name, subschema in dependent_schemas.items():
+                    if name not in instance:
+                        continue
+                    errors.extend(absorb(subschema, at("dependentSchemas", str(name))))
+            if "unevaluatedProperties" in schema and _is_schema(schema["unevaluatedProperties"]):
+                unevaluated = schema["unevaluatedProperties"]
+                for name, value in instance.items():
+                    if not isinstance(name, str) or name in evaluated:
+                        continue
+                    evaluated.add(name)
+                    if unevaluated is False:
+                        errors.append(
+                            Error(
+                                "unevaluatedProperties",
+                                pointer_join(instance_pointer, name),
+                                at("unevaluatedProperties"),
+                                f"unevaluated property {name!r} is not allowed",
+                            )
+                        )
+                    elif unevaluated is not True:
+                        errors.extend(
+                            descend(
+                                unevaluated,
+                                value,
+                                pointer_join(instance_pointer, name),
+                                at("unevaluatedProperties"),
+                            )
+                        )
+
+        return errors, evaluated

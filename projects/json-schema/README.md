@@ -46,7 +46,7 @@ of types), `enum`, `const`.
 
 Objects: `properties`, `required`, `additionalProperties` (boolean or schema),
 `patternProperties`, `minProperties`, `maxProperties`, `propertyNames`,
-`dependentRequired`.
+`dependentRequired`, `dependentSchemas`, `unevaluatedProperties`.
 
 Arrays: `prefixItems`, `items`, `contains`, `minContains`, `maxContains`,
 `minItems`, `maxItems`, `uniqueItems`.
@@ -60,7 +60,28 @@ draft 2020-12, not the boolean forms from draft-04.
 Combinators: `allOf`, `anyOf`, `oneOf`, `not`.
 
 Conditionals: `if`, `then`, `else`. The `if` schema chooses a branch and is
-not itself a failure. `then` and `else` do nothing without `if`.
+not itself a failure. `then` and `else` do nothing without `if`. Annotations
+from an `if` subschema that succeeds are kept even when `then` and `else`
+are absent.
+
+`dependentSchemas` applies each subschema to the whole instance when that
+property name is present. It does nothing for non-objects. It does not count
+as `properties` for `additionalProperties`: a property introduced only inside
+a dependent subschema is still additional.
+
+`unevaluatedProperties` applies to object properties whose names were not
+evaluated by `properties`, `patternProperties`, `additionalProperties`, or
+`unevaluatedProperties`. Those annotations come from the same schema object
+and from in-place applicators that validate that same instance (`$ref`,
+`allOf`, `anyOf`, `oneOf`, `if` / `then` / `else`, and `dependentSchemas`).
+Every successful `anyOf` branch contributes. `oneOf` contributes only when
+exactly one branch succeeds. A subschema that fails publishes nothing.
+Annotations do not cross between sibling branches, and they do not move from
+a nested instance back to its parent. `not` collects annotations for keywords
+inside it and does not publish them to its parent. A `$ref` target does not
+see keywords written next to the `$ref`. `additionalProperties`, including
+`true`, evaluates every property that `properties` and `patternProperties`
+did not, so a sibling `unevaluatedProperties` then has nothing left to check.
 
 `format` is an annotation unless `formats=True` (CLI `--formats`). The formats
 that are then asserted are `date`, `date-time`, and `email`. Any other format
@@ -143,18 +164,17 @@ recurse without bound.
 If one of these keywords appears, it is ignored. It does not accept or reject
 the instance:
 
-- `unevaluatedProperties`
 - `unevaluatedItems`
 - `$dynamicRef`
 - `$dynamicAnchor`
-- `dependentSchemas`
 - `contentMediaType`
 - `contentEncoding`
 - `contentSchema`
 
-`dependentRequired` is implemented. Draft-04 `additionalItems`, tuple-form
-`items`, boolean `exclusiveMinimum` / `exclusiveMaximum`, and the legacy
-`dependencies` keyword are not this dialect and are not applied.
+`dependentRequired`, `dependentSchemas`, and `unevaluatedProperties` are
+implemented. Draft-04 `additionalItems`, tuple-form `items`, boolean
+`exclusiveMinimum` / `exclusiveMaximum`, and the legacy `dependencies`
+keyword are not this dialect and are not applied.
 
 ## Tests
 
@@ -174,21 +194,23 @@ Official cases that are 2020-12 compatible and are still skipped:
 - Patterns that use Unicode property escapes (`\p{...}` / `\P{...}`) in
   `pattern.json` and `patternProperties.json`, because Python's `re` cannot
   evaluate them.
-- `ref.json` case "ref creates new scope when adjacent to keywords", because
-  it requires `unevaluatedProperties` to reject properties that were only
-  asserted next to the `$ref`.
-- `not.json` case "collect annotations inside a 'not', even if collection is
-  disabled". `unevaluatedProperties` inside that `not` changes whether the
-  instance is valid.
 - `vocabulary.json` case "schema that uses custom metaschema with no validation
   vocabulary". `$vocabulary` is not implemented, so `minimum` would still be
   enforced. The companion case that only adds an unrecognized optional
   vocabulary is executed.
+- `unevaluatedProperties.json` cases that use `$dynamicRef`. Dynamic references
+  are not implemented.
+
+`ref.json` case "ref creates new scope when adjacent to keywords" is executed.
+`unevaluatedProperties` in the `$ref` target does not see `properties` written
+next to the `$ref`. `not.json` case "collect annotations inside a 'not', even
+if collection is disabled" is executed too: `unevaluatedProperties` inside
+`not` still sees annotations collected there.
 
 These files are not vendored:
 
-- `unevaluatedProperties.json`, `unevaluatedItems.json`, `dependentSchemas.json`,
-  and `dynamicRef.json`, because those keywords are not enforced.
+- `unevaluatedItems.json` and `dynamicRef.json`, because those keywords are
+  not enforced.
 - `recursiveRef.json` and the `*-legacy.json` files, plus `disallow.json` and
   `extends.json`, because they cover drafts other than 2020-12.
 - Format files other than `date`, `date-time`, `email`, and unknown format

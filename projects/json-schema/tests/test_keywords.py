@@ -30,10 +30,7 @@ def test_boolean_schemas_and_unknown_keywords():
     _check({"type": "object", "notAKeyword": {"type": "integer"}}, {"a": "x"}, True)
     for keyword in NOT_ENFORCED_KEYWORDS:
         schema = {keyword: False, "type": "object"}
-        if keyword == "dependentSchemas":
-            schema = {"dependentSchemas": {"a": {"type": "string"}}}
-            _check(schema, {"a": 1}, True)
-        elif keyword in {"$dynamicRef", "$dynamicAnchor"}:
+        if keyword in {"$dynamicRef", "$dynamicAnchor"}:
             _check({"$dynamicRef": "#/$defs/s", "$defs": {"s": {"type": "string"}}}, 1, True)
         elif keyword.startswith("content"):
             _check({keyword: "application/json"}, "{:", True)

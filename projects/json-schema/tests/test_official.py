@@ -15,18 +15,15 @@ from jsonschema2020 import validate
 
 VENDOR = Path(__file__).resolve().parent / "vendor"
 VERSION = 2020
-# ``dependentSchemas`` is ignored. The vendored case that mentions it checks that
-# ``additionalProperties`` does not treat those properties as declared, which is
-# the same result as not enforcing the keyword. Cases that need
-# ``unevaluated*`` or dynamic references do change the outcome, so they are skipped.
+# ``unevaluatedItems`` and dynamic references are not enforced. ``dependentSchemas``
+# and ``unevaluatedProperties`` are. ``additionalProperties`` still does not treat
+# properties named only by ``dependentSchemas`` as declared.
 DEFERRED_IN_SCHEMA = {
-    "unevaluatedProperties",
     "unevaluatedItems",
     "$dynamicRef",
     "$dynamicAnchor",
 }
 DEFERRED_IN_EXTERNAL = {
-    "unevaluatedProperties",
     "unevaluatedItems",
     "$dynamicRef",
 }
@@ -199,15 +196,20 @@ def test_official_skips_are_the_documented_gaps():
         "unicode property escape is outside Python re",
     }
     descriptions = {(case["file"], case["case"]) for case in SKIPPED}
-    assert ("ref.json", "ref creates new scope when adjacent to keywords") in descriptions
-    assert ("not.json", "collect annotations inside a 'not', even if collection is disabled") in descriptions
+    applied = {(case["file"], case["case"]) for case in APPLICABLE}
+    assert ("ref.json", "ref creates new scope when adjacent to keywords") in applied
+    assert ("not.json", "collect annotations inside a 'not', even if collection is disabled") in applied
     assert ("pattern.json", "pattern with Unicode property escape") in descriptions
     assert any(case["file"] == "vocabulary.json" for case in SKIPPED)
+    assert any(
+        case["file"] == "unevaluatedProperties.json" and "$dynamicRef" in case["case"]
+        for case in SKIPPED
+    )
     assert SKIPPED
 
 
 def test_skipped_cases_do_not_silently_change_meaning():
-    """The skipped ref/vocabulary/property-escape cases are real gaps, not empty files."""
+    """The skipped vocabulary, dynamic-reference, and property-escape cases are real gaps."""
     assert len(SKIPPED) >= 5
     # format-assertion cases are executed with formats=True, not skipped.
     assert any(case["formats"] for case in APPLICABLE)
