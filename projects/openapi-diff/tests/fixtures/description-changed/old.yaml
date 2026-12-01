@@ -1,0 +1,11 @@
+openapi: "3.0.3"
+info:
+  title: Demo
+  version: "1.0.0"
+paths:
+  /pets:
+    get:
+      description: List pets
+      responses:
+        "200":
+          description: ok

@@ -1,0 +1,29 @@
+openapi: "3.0.3"
+info:
+  title: Demo
+  version: "1.0.0"
+paths:
+  /pets:
+    post:
+      requestBody:
+        $ref: "#/components/requestBodies/Pet"
+      responses:
+        "200":
+          description: ok
+components:
+  requestBodies:
+    Pet:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Pet"
+        application/xml:
+          schema:
+            $ref: "#/components/schemas/Pet"
+  schemas:
+    Pet:
+      type: object
+      properties:
+        name:
+          type: string

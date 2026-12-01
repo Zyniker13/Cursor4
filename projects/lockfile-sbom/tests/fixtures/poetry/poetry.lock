@@ -1,0 +1,30 @@
+# Synthetic poetry.lock for lockfile-sbom tests.
+
+[[package]]
+name = "Flask"
+version = "3.0.2"
+description = "Tiny fixture"
+optional = false
+python-versions = ">=3.8"
+files = [
+    {file = "flask-3.0.2-py3-none-any.whl", hash = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+    {file = "flask-3.0.2.tar.gz", hash = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+]
+
+[package.dependencies]
+werkzeug = ">=3.0.0"
+
+[[package]]
+name = "Werkzeug"
+version = "3.0.1"
+description = "Tiny fixture"
+optional = false
+python-versions = ">=3.8"
+files = [
+    {file = "werkzeug-3.0.1-py3-none-any.whl", hash = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"},
+]
+
+[metadata]
+lock-version = "2.0"
+python-versions = "^3.11"
+content-hash = "abc123"

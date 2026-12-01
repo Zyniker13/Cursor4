@@ -1,0 +1,54 @@
+lockfileVersion: '6.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+dependencies:
+  '@demo/kit':
+    specifier: 0.1.0
+    version: 0.1.0(is-odd@3.0.1)
+  local-app:
+    specifier: workspace:*
+    version: link:packages/local-app
+
+devDependencies:
+  left-pad:
+    specifier: 1.2.0
+    version: 1.2.0
+
+packages:
+  /is-odd@3.0.1:
+    resolution: {integrity: sha256-0cDSHM7liOqmDwAIMslbh7cEUdY7SXJELV9WdGEb/8Q=}
+    engines: {node: '>=6'}
+    dependencies:
+      is-number: 7.0.0
+    optionalDependencies:
+      fsevents: 2.3.2
+
+  /is-number@7.0.0:
+    resolution: {integrity: sha256-+xivq0wxlT5tAtletGxtoriAVvuKvwwDfLA9qiQefJQ=}
+    engines: {node: '>=0.12.0'}
+
+  /@demo/kit@0.1.0(is-odd@3.0.1):
+    resolution: {integrity: sha256-1kbhjQBWcAeHSv7bfGMM+XXCmBWjI22J+2Pto7dXfT4=}
+    dependencies:
+      is-odd: 3.0.1
+      missing-dep: 1.0.0
+
+  /@demo/kit@0.1.0(react@18.2.0):
+    resolution: {integrity: sha256-1kbhjQBWcAeHSv7bfGMM+XXCmBWjI22J+2Pto7dXfT4=}
+    dependencies:
+      is-odd: 3.0.1
+      react: 18.2.0
+
+  /react@18.2.0:
+    resolution: {integrity: sha256-xBjmHxKsCNe0epKp0EGDhNJ0WuqtwzCNfSizZrI86KE=}
+
+  /left-pad@1.2.0:
+    resolution: {integrity: sha256-EjBi9nkP4edASG2dv09Bt5AgAi6LveByePgW+HuEq/w=}
+
+  /aliased@9.9.9:
+    resolution: {integrity: sha256-tz9AJRpUm3q3M3xigXOyONzJN7w8BDxvarnwEZQM9eI=}
+    dependencies:
+      lodash: /left-pad@1.2.0
