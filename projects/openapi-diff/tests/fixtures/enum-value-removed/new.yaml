@@ -1,0 +1,20 @@
+openapi: "3.0.3"
+info:
+  title: Demo
+  version: "1.0.0"
+paths:
+  /pets:
+    post:
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - active
+      responses:
+        "200":
+          description: ok

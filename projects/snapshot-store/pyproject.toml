@@ -1,0 +1,24 @@
+[project]
+name = "snapshot-store"
+version = "1.0.0"
+description = "Content-addressed encrypted directory snapshots"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["cryptography>=42"]
+
+[project.optional-dependencies]
+dev = ["pytest>=7"]
+
+[project.scripts]
+snapshot-store = "snapshot_store.cli:console_main"
+
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["snapshot_store"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

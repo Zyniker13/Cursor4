@@ -1,0 +1,13 @@
+# Synthetic requirements fixture for lockfile-sbom.
+requests==2.31.0
+Flask==3.0.2
+Foo_Bar==1.2.3
+requests[security]==2.31.0
+colorama==0.4.6 ; sys_platform == "win32"
+pkg-with-hash==1.0.0 --hash=sha256:aabd29bda82791f5b2fd68812c71b699977c05a191c3c4bd95924a5f73069028
+numpy>=1.26
+pytest
+-e ./localpkg
+git+https://example.test/demo.git@v1.0.0#egg=demo
+--index-url https://pypi.example.test/simple
+!!!not-a-req

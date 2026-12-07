@@ -1,0 +1,17 @@
+openapi: "3.0.3"
+info:
+  title: Demo
+  version: "1.0.0"
+paths:
+  /pets:
+    post:
+      callbacks:
+        onStatus:
+          "{$request.body#/statusUrl}":
+            post:
+              responses:
+                "200":
+                  description: ok
+      responses:
+        "200":
+          description: ok

@@ -1,0 +1,55 @@
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+importers:
+  .:
+    dependencies:
+      is-odd:
+        specifier: ^3.0.1
+        version: 3.0.1
+      '@demo/kit':
+        specifier: ^0.1.0
+        version: 0.1.0(is-odd@3.0.1)
+    devDependencies:
+      left-pad:
+        specifier: 1.2.0
+        version: 1.2.0
+  packages/extra:
+    dependencies:
+      is-number:
+        specifier: 7.0.0
+        version: 7.0.0
+
+packages:
+  is-odd@3.0.1:
+    resolution: {integrity: sha256-0cDSHM7liOqmDwAIMslbh7cEUdY7SXJELV9WdGEb/8Q=}
+    engines: {node: '>=6'}
+
+  '@demo/kit@0.1.0':
+    resolution: {integrity: sha256-1kbhjQBWcAeHSv7bfGMM+XXCmBWjI22J+2Pto7dXfT4=}
+
+  left-pad@1.2.0:
+    resolution: {integrity: sha256-EjBi9nkP4edASG2dv09Bt5AgAi6LveByePgW+HuEq/w=}
+
+  is-number@7.0.0:
+    resolution: {integrity: sha256-+xivq0wxlT5tAtletGxtoriAVvuKvwwDfLA9qiQefJQ=}
+
+snapshots:
+  is-odd@3.0.1:
+    dependencies:
+      is-number: 7.0.0
+
+  is-odd@3.0.1(is-number@7.0.0):
+    dependencies:
+      is-number: 7.0.0
+
+  '@demo/kit@0.1.0(is-odd@3.0.1)':
+    dependencies:
+      is-odd: 3.0.1
+
+  left-pad@1.2.0: {}
+
+  is-number@7.0.0: {}

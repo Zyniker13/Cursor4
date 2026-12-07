@@ -1,0 +1,11 @@
+github.com/demo/alpha v1.2.3 h1:8Tu/a9/F6AjDsR5kSfe7U06y7IMgVvSvQMrHjMC//xk=
+github.com/demo/alpha v1.2.3/go.mod h1:fZCCS497msmA7uVEVyQXHOrxURHg/9r6P74ajCITwF4=
+
+github.com/demo/beta v0.0.0-20240101120000-abcdefabcdef h1:lIc0QY7kl0UKkiJ/H7CL+RJ5vOjNe+JnvqAOV7DV6Yg=
+
+github.com/demo/MixedCase v1.0.0 h1:KFltCPLnXTlWdp9ozdz+ouG3wSmZf+i0JostFzOUhDs=
+
+gopkg.in/yaml.v2 v2.4.0+incompatible h1:u/hnL7TpAfafm048mP/+Lv6jABDcTkVHFLuoNOctouM=
+gopkg.in/yaml.v2 v2.4.0+incompatible/go.mod h1:wtjp5UnhW0M5BIDa26yGJ5JxI1TfFT/hISpbhHCsYFc=
+
+github.com/demo/modonly v0.1.0/go.mod h1:zL7EzRg1h0efQ/nWG5Lqt+oYRRiA/L/Z5eVHqoZ1qUg=
